@@ -62,15 +62,9 @@ Who calls what today:
 | [yt-jam](https://github.com/alva-p/yt-jam) | node-ci, security, docker-ci, dependabot-auto-merge |
 | [findings-crm](https://github.com/alva-p/findings-crm) | node-ci, security, docker-ci, dependabot-auto-merge |
 
-## From image to running container
+## From push to running container
 
-```
-push to main ──► test ──► build once ──► Trivy ──► GHCR :sha-xxxxxxx + :main
-                                                        │
-                    homelab, every 5 min (image-deploy@ timer) ◄┘
-                    pull :main → recreate → wait for healthcheck
-                                     └─ unhealthy → put the previous image back, alert Discord
-```
+![CI/CD flow](docs/pipelines.svg)
 
 The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH key or VPN key in CI.
 
@@ -82,6 +76,8 @@ The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH k
 - **Inputs never go straight into a shell line.** They are passed through `env:`, so a crafted input can't inject commands.
 - **What is pushed is what was scanned.** The image is built once and tagged; nothing is rebuilt after Trivy.
 - **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every reusable workflow against [`fixture/`](fixture), a tiny Python app, Node package and shell script.
+
+The diagram is generated: edit [`docs/render.py`](docs/render.py) and run `python3 docs/render.py`.
 
 ## Versioning
 
