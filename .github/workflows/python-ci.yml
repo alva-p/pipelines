@@ -1,0 +1,42 @@
+name: python-ci
+# ruff on everything; pytest only when the project has tests.
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        default: "."
+      python-version:
+        type: string
+        default: "3.12"
+
+permissions: {}
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Install
+        run: |
+          pip install --quiet ruff==0.17.6 pytest==9.2.0
+          if [ -f requirements.txt ]; then pip install --quiet -r requirements.txt; fi
+      - name: ruff
+        run: ruff check --output-format=github .
+      - name: pytest
+        run: |
+          if compgen -G "tests/test_*.py" >/dev/null || compgen -G "test_*.py" >/dev/null; then
+            pytest -q
+          else
+            echo "no tests found, skipping"
+          fi

@@ -1,0 +1,53 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+  python:
+    uses: ./.github/workflows/python-ci.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixture/python
+
+  node:
+    uses: ./.github/workflows/node-ci.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: fixture/node
+
+  bash:
+    uses: ./.github/workflows/bash-ci.yml
+    permissions:
+      contents: read
+
+  docker:
+    uses: ./.github/workflows/docker-ci.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      context: fixture/python
+      push: false
+
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      codeql-languages: actions,python

@@ -1,0 +1,25 @@
+name: bash-ci
+# shellcheck on tracked shell scripts, and every compose file parsed with its .env.example
+# (which also proves .env.example lists every variable the stack requires).
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: git ls-files '*.sh' | xargs -r shellcheck
+      - name: compose files
+        run: |
+          git ls-files '*compose*.yml' '*compose*.yaml' | while read -r f; do
+            env=(); [ -f "$(dirname "$f")/.env.example" ] && env=(--env-file "$(dirname "$f")/.env.example")
+            echo "$f"; docker compose -f "$f" "${env[@]}" config -q
+          done

@@ -1,0 +1,5 @@
+services:
+  app:
+    image: python:3.12-slim
+    ports:
+      - ${BIND_IP:?}:8000:8000

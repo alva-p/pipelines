@@ -1,0 +1,75 @@
+name: docker-ci
+# Build once, scan that exact image, and push the same bytes. Nothing is rebuilt after the scan.
+# Pushes from the default branch (push, schedule or manual run): ghcr.io/<owner>/<repo>:sha-<short> (immutable) and :main (what hosts follow).
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: Build context
+        type: string
+        default: "."
+      dockerfile:
+        description: Dockerfile path, relative to the context
+        type: string
+        default: Dockerfile
+      image:
+        description: Image name without tag (default ghcr.io/<owner>/<repo>)
+        type: string
+        default: ""
+      fail-on:
+        description: Trivy severities that fail the build when a fix exists
+        type: string
+        default: CRITICAL
+      push:
+        description: Push to GHCR on the default branch
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      CONTEXT: ${{ inputs.context }}
+      DOCKERFILE: ${{ inputs.dockerfile }}
+      FAIL_ON: ${{ inputs.fail-on }}
+      TRIVY: aquasec/trivy:0.77.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint:v2.15.1 hadolint --failure-threshold warning - < "$CONTEXT/$DOCKERFILE"
+
+      - name: Build
+        env:
+          IMAGE_INPUT: ${{ inputs.image }}
+        run: |
+          image=${IMAGE_INPUT:-ghcr.io/${GITHUB_REPOSITORY,,}}
+          docker build -f "$CONTEXT/$DOCKERFILE" -t "$image:sha-${GITHUB_SHA::7}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" "$CONTEXT"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Trivy
+        run: |
+          ref="$IMAGE:sha-${GITHUB_SHA::7}"
+          scan() { docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache "$TRIVY" image --quiet --ignore-unfixed "$@" "$ref"; }
+          { echo "## Trivy: $ref"; echo '```'; scan --severity HIGH,CRITICAL | grep -E 'Total: |^│' | head -60 || echo "clean"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          scan --severity "$FAIL_ON" --exit-code 1 >/dev/null
+
+      - name: Push
+        if: inputs.push && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:sha-${GITHUB_SHA::7}" "$IMAGE:main"
+          docker push --quiet "$IMAGE:sha-${GITHUB_SHA::7}"
+          docker push --quiet "$IMAGE:main"
+          echo "pushed $IMAGE:sha-${GITHUB_SHA::7} and :main" >> "$GITHUB_STEP_SUMMARY"

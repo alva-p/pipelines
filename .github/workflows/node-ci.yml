@@ -1,0 +1,40 @@
+name: node-ci
+# With a package.json: npm ci (a lockfile is required), then build and test if the scripts exist.
+# Without one (a plain Node server): node --check on every tracked .js file.
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        default: "."
+      node-version:
+        type: string
+        default: "22"
+
+permissions: {}
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Build and test
+        run: |
+          if [ -f package.json ]; then
+            [ -f package-lock.json ] || { echo "::error::package-lock.json is required (run npm install and commit it)"; exit 1; }
+            npm ci --no-audit --no-fund
+            npm run build --if-present
+            npm test --if-present
+          else
+            git ls-files '*.js' | xargs -r -n1 node --check
+          fi
