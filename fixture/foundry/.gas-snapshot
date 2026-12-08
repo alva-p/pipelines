@@ -1,0 +1,2 @@
+CounterTest:testFuzz_Increment(uint8) (runs: 256, μ: 212710, ~: 219920)
+CounterTest:test_Increment() (gas: 219003)

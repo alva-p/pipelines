@@ -1,0 +1,104 @@
+name: foundry
+# Solidity with Foundry: forge fmt, build (with contract sizes, so a contract over 24 KiB is visible), tests with fuzzing,
+# coverage in the run summary, and a gas check against the committed .gas-snapshot (a PR that makes calls pricier fails).
+# Then Slither: findings go to code scanning and the build fails at the severity you choose.
+# Gas numbers change between Foundry versions: make .gas-snapshot with the same foundry-version, and set [fuzz] seed in foundry.toml.
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Foundry project (where foundry.toml is)
+        type: string
+        default: "."
+      foundry-version:
+        type: string
+        default: v1.10.1
+      fuzz-runs:
+        type: number
+        default: 1000
+      gas-tolerance:
+        description: Gas increase (percent) allowed against .gas-snapshot before the build fails
+        type: number
+        default: 0
+      slither:
+        description: Run Slither
+        type: boolean
+        default: true
+      slither-fail-on:
+        description: Lowest Slither severity that fails the build (pedantic, low, medium, high, none)
+        type: string
+        default: high
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive # forge install keeps libs as submodules
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ inputs.foundry-version }}
+      - run: forge fmt --check
+      - run: forge build --sizes
+      - run: forge test -vvv
+        env:
+          FOUNDRY_FUZZ_RUNS: ${{ inputs.fuzz-runs }}
+      - name: Coverage
+        run: |
+          forge coverage --report summary --md | tee coverage.txt
+          { echo "### Coverage"; grep '^|' coverage.txt; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Gas snapshot
+        if: hashFiles(format('{0}/.gas-snapshot', inputs.working-directory)) != ''
+        env:
+          TOLERANCE: ${{ inputs.gas-tolerance }}
+        run: |
+          forge snapshot --diff | tee gas.txt
+          { echo "### Gas vs .gas-snapshot"; echo '```'; cat gas.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          forge snapshot --check --tolerance "$TOLERANCE"
+
+  slither:
+    if: inputs.slither
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: ${{ inputs.foundry-version }}
+      - name: Slither
+        env:
+          FAIL_ON: ${{ inputs.slither-fail-on }}
+        run: |
+          case "$FAIL_ON" in pedantic|low|medium|high|none) ;; *) echo "::error::slither-fail-on: $FAIL_ON"; exit 1 ;; esac
+          pipx run --spec slither-analyzer==0.11.6 slither . --fail-"$FAIL_ON" --sarif slither.sarif
+      - name: Repo-relative paths for code scanning
+        if: always() && hashFiles(format('{0}/slither.sarif', inputs.working-directory)) != ''
+        env:
+          WD: ${{ inputs.working-directory }}
+        run: |
+          [ "$WD" = . ] && exit 0
+          jq --arg p "$WD/" '(.runs[].results[].locations[].physicalLocation.artifactLocation.uri) |= $p + .' slither.sarif > s && mv s slither.sarif
+      - name: Upload Slither findings
+        if: always() && hashFiles(format('{0}/slither.sarif', inputs.working-directory)) != ''
+        continue-on-error: true # private repos without code scanning still get the console output above
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ inputs.working-directory }}/slither.sarif
+          category: slither-${{ inputs.working-directory }}

@@ -1,0 +1,35 @@
+# .github/workflows/terraform.yml of an AWS infra repo.
+# PRs get the plan as a comment; merging to main waits for approval in the `production`
+# environment and then applies that same plan. The Monday run fails if someone changed AWS by hand.
+#
+# One-time setup in AWS: an OIDC identity provider for token.actions.githubusercontent.com and a
+# role whose trust policy only accepts this repo (sub: repo:<owner>/<repo>:*). No access keys anywhere.
+name: terraform
+on:
+  push:
+    branches: [main]
+    paths: [infra/**, .github/workflows/terraform.yml]
+  pull_request:
+    paths: [infra/**, .github/workflows/terraform.yml]
+  schedule:
+    - cron: "0 8 * * 1" # drift check
+
+permissions: {}
+
+jobs:
+  network:
+    uses: alva-p/pipelines/.github/workflows/terraform.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      pull-requests: write
+    with:
+      working-directory: infra/network
+      aws-role-arn: arn:aws:iam::123456789012:role/github-terraform
+      aws-region: us-east-1
+      apply: true
+      environment: production
+      checkov-skip: CKV_AWS_144 # cross-region replication: not needed for this bucket
+    secrets:
+      infracost-api-key: ${{ secrets.INFRACOST_API_KEY }} # optional: adds the monthly cost change to the PR comment
