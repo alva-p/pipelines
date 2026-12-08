@@ -7,19 +7,21 @@
 Reusable GitHub Actions workflows: Python, Node, Docker, Terraform, Kubernetes and Solidity, with security scanning built in.
 Fix a pipeline once here and every repo that calls it gets the fix. Each project keeps one short `ci.yml` that says only what is specific to it.
 
+They are generic on purpose: anyone can call them from their own repo, or copy them as a starting point. MIT licensed, no credit required.
+
 ## Workflows
 
 | Stack | Workflow | What it does |
 |---|---|---|
-| 🐍 Python | [`python-ci.yml`](.github/workflows/python-ci.yml) | ruff (the project's own rules) and pytest when there are tests |
-| 🟩 Node | [`node-ci.yml`](.github/workflows/node-ci.yml) | `npm ci` + build + test (lockfile required); `node --check` when there is no `package.json` |
-| 🐳 Docker | [`docker-ci.yml`](.github/workflows/docker-ci.yml) | hadolint, build **once**, Trivy scan of that exact image, push the same bytes to GHCR as `:sha-<short>` and `:main` |
-| 🏗️ Terraform | [`terraform.yml`](.github/workflows/terraform.yml) | fmt, validate, tflint, Checkov → plan and monthly cost change (Infracost) posted on the PR → gated apply of the reviewed plan → scheduled drift detection. AWS through OIDC, no keys |
-| ☸️ Kubernetes | [`k8s.yml`](.github/workflows/k8s.yml) | `helm lint --strict`, charts rendered, kubeconform schema check (CRDs included), Checkov on manifests and charts |
-| ⛓️ Solidity | [`foundry.yml`](.github/workflows/foundry.yml) | `forge fmt`, build with contract sizes, fuzz tests, coverage, gas regression check against `.gas-snapshot`, Slither with findings in code scanning |
-| 🐚 Shell | [`bash-ci.yml`](.github/workflows/bash-ci.yml) | shellcheck; every compose file parsed with its `.env.example` (proves the example lists every required variable) |
-| 🔒 Security | [`security.yml`](.github/workflows/security.yml) | gitleaks over the whole history, dependency review on PRs, CodeQL for the languages you name |
-| 🤖 Upkeep | [`dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) | Dependabot **patch** bumps merge themselves once required checks pass |
+| Python | [`python-ci.yml`](.github/workflows/python-ci.yml) | ruff (the project's own rules) and pytest when there are tests |
+| Node | [`node-ci.yml`](.github/workflows/node-ci.yml) | `npm ci` + build + test (lockfile required); `node --check` when there is no `package.json` |
+| Docker | [`docker-ci.yml`](.github/workflows/docker-ci.yml) | hadolint, build **once**, Trivy scan of that exact image, push the same bytes to GHCR as `:sha-<short>` and `:main` |
+| Terraform | [`terraform.yml`](.github/workflows/terraform.yml) | fmt, validate, tflint, Checkov → plan and monthly cost change (Infracost) posted on the PR → gated apply of the reviewed plan → scheduled drift detection. AWS through OIDC, no keys |
+| Kubernetes | [`k8s.yml`](.github/workflows/k8s.yml) | `helm lint --strict`, charts rendered, kubeconform schema check (CRDs included), Checkov on manifests and charts |
+| Solidity | [`foundry.yml`](.github/workflows/foundry.yml) | `forge fmt`, build with contract sizes, fuzz tests, coverage, gas regression check against `.gas-snapshot`, Slither with findings in code scanning |
+| Shell | [`bash-ci.yml`](.github/workflows/bash-ci.yml) | shellcheck; every compose file parsed with its `.env.example` (proves the example lists every required variable) |
+| Security | [`security.yml`](.github/workflows/security.yml) | gitleaks over the whole history, dependency review on PRs, CodeQL for the languages you name |
+| Upkeep | [`dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) | Dependabot **patch** bumps merge themselves once required checks pass |
 
 Every input is documented at the top of its workflow file.
 
@@ -56,12 +58,7 @@ jobs:
 
 ## Terraform flow
 
-```mermaid
-flowchart LR
-  PR[pull request] --> C[fmt · validate · tflint · Checkov] --> P[plan + Infracost] --> PC[plan and cost as PR comment]
-  M[push to main] --> C2[checks + plan] --> G{{environment approval}} --> A[re-plan, diff against reviewed plan, apply]
-  S[weekly schedule] --> D[plan] -->|changes| X[fail: drift]
-```
+![Terraform flow](docs/terraform.svg)
 
 `apply` never applies a plan nobody saw: it re-plans and stops if the result differs from the reviewed one.
 The binary plan (which embeds state and secrets) is never uploaded; only the masked text plan is.
@@ -89,7 +86,7 @@ The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH k
 - **Findings land where you look.** Checkov, Slither and CodeQL upload SARIF, so issues show up inline on the PR.
 - **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every workflow against [`fixture/`](fixture): a Python app, a Node package, a shell script, a Terraform root, a Foundry project and hardened Kubernetes manifests plus a Helm chart.
 
-The diagram is generated: edit [`docs/render.py`](docs/render.py) and run `python3 docs/render.py`.
+Both diagrams are generated: edit [`docs/render.py`](docs/render.py) and run `python3 docs/render.py`.
 
 ## Versioning
 

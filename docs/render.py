@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render docs/pipelines.svg (stdlib only): python3 docs/render.py
+"""Render docs/pipelines.svg and docs/terraform.svg (stdlib only): python3 docs/render.py
 
 Same draw.io-like style as alva-p/homelab's network diagram. Icons are fetched once into
 docs/.icons/ (gitignored) and embedded, because GitHub shows SVGs as <img>, which cannot load files.
@@ -80,8 +80,8 @@ def label(x, y, s, anchor="start"):
     return text(x, y, s, 11, MUTED, 600, anchor).replace("<text ", '<text paint-order="stroke" stroke="#fff" stroke-width="4" ', 1)
 
 
-def zone(zid):
-    x, y, w, color, title, note, items = ZONES[zid]
+def zone(zid, zones=ZONES):
+    x, y, w, color, title, note, items = zones[zid]
     fill, border = COLORS[color]
     out = [rect(x, y, w, ZONE_HEAD + len(items) * ITEM_H + 10, fill, border, 2, 10, "7 5"),
            text(x + 14, y + 22, title, 15, border, 700), text(x + 14, y + 38, note, 11, MUTED, italic=True)]
@@ -91,8 +91,8 @@ def zone(zid):
     return "".join(out)
 
 
-def mid(zid, side):  # point on a zone's edge, vertically centred
-    x, y, w, *_, items = ZONES[zid]
+def mid(zid, side, zones=ZONES):  # point on a zone's edge, vertically centred
+    x, y, w, *_, items = zones[zid]
     h = ZONE_HEAD + len(items) * ITEM_H + 10
     return (x + (w if side == "r" else 0), y + h / 2) if side in "lr" else (x + w / 2, y + h)
 
@@ -161,7 +161,72 @@ def render():
             f'font-family="{FONT}" role="img" aria-label="CI/CD flow of alva-p/pipelines">'
             f'<rect y="40" width="{W}" height="{H}" fill="#fff"/>{"".join(out)}</svg>')
 
+TF_ZONES = {
+    "triggers": (50, 120, 250, "gray", "Triggers", "the repo's own short workflow", [
+        ("pull request", "plan and cost on the PR", "github#181717"),
+        ("push to main", "plan, approval, apply", "github#181717"),
+        ("weekly schedule", "drift check", "githubactions#2088FF")]),
+    "check": (340, 120, 290, "blue", "check", "every run", [
+        ("fmt · validate", "terraform fmt -check, init -backend=false", "terraform#844FBA"),
+        ("tflint", "provider rules, unused declarations", "terraform#844FBA"),
+        ("Checkov", "misconfigurations → code scanning", "paloaltonetworks#FA582D")]),
+    "plan": (670, 120, 300, "purple", "plan", "after check passes", [
+        ("terraform plan", "-detailed-exitcode: changes or not", "terraform#844FBA"),
+        ("Infracost", "monthly cost, base branch vs PR", "infracost#DB44B8"),
+        ("PR comment", "plan + cost, updated in place", "github#181717")]),
+    "drift": (670, 336, 300, "gray", "drift", "on the weekly schedule", [
+        ("plan has changes → run fails", "someone changed the cloud by hand", "githubactions#2088FF")]),
+    "apply": (1010, 120, 300, "orange", "apply", "push to main · opt-in", [
+        ("environment approval", "required reviewers on GitHub", "github#181717"),
+        ("re-plan and diff", "stops if it differs from the reviewed plan", "terraform#844FBA"),
+        ("terraform apply", "one at a time per root", "terraform#844FBA")]),
+}
+
+
+def render_terraform():
+    z = TF_ZONES
+    defs = "".join(
+        f'<marker id="ah-{k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+        f'<path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for k, c in (("flow", INK), ("pull", "#7d8590")))
+    out = [f"<defs>{defs}</defs>",
+           rect(30, 60, 1300, 420, *COLORS["slate"], 2, 14, "10 6"), icon("githubactions#2088FF", 48, 74, 26),
+           text(84, 93, "GitHub Actions · alva-p/pipelines/terraform.yml@v1", 17, INK, 700),
+           text(1312, 466, "permissions: {} · actions pinned to SHAs · no stored cloud keys", 11.5, MUTED, 400, "end", True),
+           cloud(1460, 236, 200, 116, "AWS", ["role assumed through OIDC", "credentials last one job"], "amazonwebservices#232F3E")]
+    out += [zone(k, z) for k in z]
+
+    tr, (cl, cy) = mid("triggers", "r", z), mid("check", "l", z)
+    out += [arrow([tr, (cl - 2, cy)])]
+    (cr, _), (pl, py) = mid("check", "r", z), mid("plan", "l", z)
+    out += [arrow([(cr, py), (pl - 2, py)]), label((cr + pl) / 2, py - 8, "needs", "middle")]
+    (pr, _), (al, ay) = mid("plan", "r", z), mid("apply", "l", z)
+    out += [arrow([(pr, ay), (al - 2, ay)]), label((pr + al) / 2, ay - 8, "main", "middle")]
+    (pbx, pby), dy = mid("plan", "b", z), z["drift"][1]
+    out += [arrow([(pbx, pby), (pbx, dy - 2)]), label(pbx + 8, (pby + dy) / 2 + 4, "schedule")]
+    (ar, ay2) = mid("apply", "r", z)
+    out += [arrow([(ar, ay2), (1372, ay2)]), label(1351, ay2 - 8, "OIDC", "middle")]
+    # plan reads the live state too
+    out += [arrow([(820, 120), (820, 106), (1460, 106), (1460, 170)], "pull"), label(1140, 101, "plan reads state", "middle")]
+    # the binary plan never leaves the job
+    out += [rect(1010, 336, 300, 72, "#fff", INK, 1.5, 8),
+            text(1024, 360, "Only the text plan is shared", 14, INK, 700),
+            text(1024, 378, "the binary plan embeds state and secrets,", 11.5, MUTED),
+            text(1024, 394, "so it is never uploaded as an artifact", 11.5, MUTED)]
+
+    ly = 516
+    out += [arrow([(30, ly), (78, ly)]), text(88, ly + 4, "job order", 12),
+            arrow([(190, ly), (238, ly)], "pull"), text(248, ly + 4, "reads", 12)]
+    for i, (c, name) in enumerate([("blue", "check"), ("purple", "plan"), ("orange", "apply"), ("gray", "drift")]):
+        x = 340 + i * 100
+        out.append(rect(x, ly - 7, 14, 14, *COLORS[c], 1.5, 3) + text(x + 20, ly + 4, name, 11.5))
+    out.append(text(W - 30, ly + 4, "Nobody applies a plan they did not see · drift is a failed run, not a surprise",
+                    11.5, MUTED, 400, "end", True))
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 40 {W} {H - 40}" width="{W}" height="{H - 40}" '
+            f'font-family="{FONT}" role="img" aria-label="Terraform flow of alva-p/pipelines">'
+            f'<rect y="40" width="{W}" height="{H}" fill="#fff"/>{"".join(out)}</svg>')
+
 
 if __name__ == "__main__":
     OUT.write_text(render())
-    print(f"wrote {OUT.relative_to(HERE.parent)}")
+    (HERE / "terraform.svg").write_text(render_terraform())
+    print("wrote docs/pipelines.svg and docs/terraform.svg")
