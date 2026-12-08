@@ -156,7 +156,7 @@ jobs:
           infracost breakdown --path ".infracost-base/$WD" --format json --out-file "$RUNNER_TEMP/base.json"
           infracost diff --path "$WD" --compare-to "$RUNNER_TEMP/base.json" --no-color > "$RUNNER_TEMP/cost.txt"
           {
-            echo; echo "<details><summary>💰 Monthly cost change (Infracost)</summary>"; echo
+            echo; echo "<details><summary>Monthly cost change (Infracost)</summary>"; echo
             echo '```'; cat "$RUNNER_TEMP/cost.txt"; echo '```'; echo "</details>"
           } | tee -a "$WD/plan.md" >> "$GITHUB_STEP_SUMMARY"
 
