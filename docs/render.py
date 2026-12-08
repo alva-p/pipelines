@@ -2,11 +2,11 @@
 """Render docs/pipelines.svg and docs/terraform.svg (stdlib only): python3 docs/render.py
 
 Same draw.io-like style as alva-p/homelab's network diagram. Icons are fetched once into
-docs/.icons/ (gitignored) and embedded, because GitHub shows SVGs as <img>, which cannot load files.
+docs/.icons/ (gitignored) and inlined, because GitHub shows SVGs as <img>, which cannot load files.
 """
-import base64
 import html
 import pathlib
+import re
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -60,9 +60,10 @@ def icon(spec, x, y, size=22):
         CACHE.mkdir(exist_ok=True)
         with urllib.request.urlopen(SI.format(slug), timeout=20) as r:
             path.write_bytes(r.read())
-    svg = path.read_text().replace("<svg ", f'<svg fill="#{color}" ', 1)
-    uri = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
-    return f'<image x="{x}" y="{y}" width="{size}" height="{size}" href="{uri}"/>'
+    # Inline vector, not <image href="data:...">: raw.githubusercontent.com serves SVGs with
+    # CSP default-src 'none', which blocks data: images when the file is opened on its own.
+    inner = re.sub(r"<title>.*?</title>", "", re.search(r"<svg[^>]*>(.*)</svg>", path.read_text(), re.S).group(1))
+    return f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 24 24" fill="#{color}">{inner}</svg>'
 
 
 def rect(x, y, w, h, fill="#fff", stroke=INK, sw=1.5, r=8, dash=None):
