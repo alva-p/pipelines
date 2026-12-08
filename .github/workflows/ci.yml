@@ -51,3 +51,33 @@ jobs:
       security-events: write
     with:
       codeql-languages: actions,python
+
+  terraform:
+    uses: ./.github/workflows/terraform.yml
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      pull-requests: write
+    with:
+      working-directory: fixture/terraform
+      apply: true # terraform_data only, so the full plan → approve → apply path runs for free
+      environment: fixture
+    secrets:
+      infracost-api-key: ${{ secrets.INFRACOST_API_KEY }} # optional: skipped when the secret is not set
+
+  foundry:
+    uses: ./.github/workflows/foundry.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      working-directory: fixture/foundry
+
+  k8s:
+    uses: ./.github/workflows/k8s.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      path: fixture/k8s

@@ -1,0 +1,20 @@
+# .github/workflows/ci.yml of a repo with Kubernetes manifests and Helm charts under deploy/.
+name: ci
+on:
+  push:
+    branches: [main]
+    paths: [deploy/**]
+  pull_request:
+    paths: [deploy/**]
+
+permissions: {}
+
+jobs:
+  manifests:
+    uses: alva-p/pipelines/.github/workflows/k8s.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      path: deploy
+      kubernetes-version: "1.33.0"

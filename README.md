@@ -1,59 +1,76 @@
 # pipelines
 
 [![ci](https://github.com/alva-p/pipelines/actions/workflows/ci.yml/badge.svg)](https://github.com/alva-p/pipelines/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/alva-p/pipelines/badge)](https://scorecard.dev/viewer/?uri=github.com/alva-p/pipelines)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Reusable GitHub Actions workflows for my projects. Fix a pipeline once here and every repo that calls it gets the fix.
-Each project keeps one short `ci.yml` that says only what is specific to it.
+Reusable GitHub Actions workflows: Python, Node, Docker, Terraform, Kubernetes and Solidity, with security scanning built in.
+Fix a pipeline once here and every repo that calls it gets the fix. Each project keeps one short `ci.yml` that says only what is specific to it.
 
 ## Workflows
 
-| Workflow | What it does |
-|---|---|
-| [`docker-ci.yml`](.github/workflows/docker-ci.yml) | hadolint, build **once**, Trivy scan of that exact image (fails on fixable CRITICAL by default), then pushes the same bytes to GHCR as `:sha-<short>` and `:main` from the default branch |
-| [`python-ci.yml`](.github/workflows/python-ci.yml) | ruff (the project's own rule set) and pytest when the project has tests |
-| [`node-ci.yml`](.github/workflows/node-ci.yml) | `npm ci` + build + test when there is a `package.json` (lockfile required), `node --check` on every file otherwise |
-| [`bash-ci.yml`](.github/workflows/bash-ci.yml) | shellcheck on tracked scripts; every compose file parsed with its `.env.example`, which proves the example lists every required variable |
-| [`security.yml`](.github/workflows/security.yml) | gitleaks over the whole git history, dependency review on pull requests, CodeQL for the languages you name |
-| [`dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) | Queues Dependabot **patch** bumps to merge themselves once the required checks pass |
+| Stack | Workflow | What it does |
+|---|---|---|
+| 🐍 Python | [`python-ci.yml`](.github/workflows/python-ci.yml) | ruff (the project's own rules) and pytest when there are tests |
+| 🟩 Node | [`node-ci.yml`](.github/workflows/node-ci.yml) | `npm ci` + build + test (lockfile required); `node --check` when there is no `package.json` |
+| 🐳 Docker | [`docker-ci.yml`](.github/workflows/docker-ci.yml) | hadolint, build **once**, Trivy scan of that exact image, push the same bytes to GHCR as `:sha-<short>` and `:main` |
+| 🏗️ Terraform | [`terraform.yml`](.github/workflows/terraform.yml) | fmt, validate, tflint, Checkov → plan and monthly cost change (Infracost) posted on the PR → gated apply of the reviewed plan → scheduled drift detection. AWS through OIDC, no keys |
+| ☸️ Kubernetes | [`k8s.yml`](.github/workflows/k8s.yml) | `helm lint --strict`, charts rendered, kubeconform schema check (CRDs included), Checkov on manifests and charts |
+| ⛓️ Solidity | [`foundry.yml`](.github/workflows/foundry.yml) | `forge fmt`, build with contract sizes, fuzz tests, coverage, gas regression check against `.gas-snapshot`, Slither with findings in code scanning |
+| 🐚 Shell | [`bash-ci.yml`](.github/workflows/bash-ci.yml) | shellcheck; every compose file parsed with its `.env.example` (proves the example lists every required variable) |
+| 🔒 Security | [`security.yml`](.github/workflows/security.yml) | gitleaks over the whole history, dependency review on PRs, CodeQL for the languages you name |
+| 🤖 Upkeep | [`dependabot-auto-merge.yml`](.github/workflows/dependabot-auto-merge.yml) | Dependabot **patch** bumps merge themselves once required checks pass |
 
-## Using them
+Every input is documented at the top of its workflow file.
 
-A project's whole CI, for example [deals-watch](https://github.com/alva-p/deals-watch):
+## Use one
+
+1. Copy the closest file from [`examples/`](examples) to `.github/workflows/` in your repo.
+2. Keep the `permissions:` block of each job: the reusable workflow can only use what the caller grants.
+3. Pin `@v1`, or a commit SHA (`@<sha> # v1`) if you want to review every change. GitHub's new
+   [workflow lockfiles](https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available/) don't cover reusable
+   workflows, so [pinact](https://github.com/suzuki-shunsuke/pinact) is the tool that keeps that SHA up to date.
 
 ```yaml
-name: ci
-on:
-  push:
-    branches: [main]
-  pull_request:
-  schedule:
-    - cron: "0 7 * * 1"  # weekly rebuild picks up base image and OS patches
-
-permissions: {}
-
 jobs:
-  test:
-    uses: alva-p/pipelines/.github/workflows/python-ci.yml@v1
-    permissions:
-      contents: read
-
-  security:
-    uses: alva-p/pipelines/.github/workflows/security.yml@v1
+  infra:
+    uses: alva-p/pipelines/.github/workflows/terraform.yml@v1
     permissions:
       contents: read
       security-events: write
+      id-token: write
+      pull-requests: write
     with:
-      codeql-languages: actions,python
-
-  image:
-    needs: [test]
-    uses: alva-p/pipelines/.github/workflows/docker-ci.yml@v1
-    permissions:
-      contents: read
-      packages: write
+      working-directory: infra
+      aws-role-arn: arn:aws:iam::123456789012:role/github-terraform
+      apply: true
 ```
 
-Who calls what today:
+| Example | For |
+|---|---|
+| [`python-service.yml`](examples/python-service.yml) | Python app shipped as a container |
+| [`node-service.yml`](examples/node-service.yml) | Node app + Dependabot auto-merge |
+| [`terraform-aws.yml`](examples/terraform-aws.yml) | AWS infra with PR plans, cost estimate, approval gate and drift check |
+| [`k8s.yml`](examples/k8s.yml) | Kubernetes manifests and Helm charts |
+| [`foundry.yml`](examples/foundry.yml) | Solidity smart contracts with gas and security gates |
+
+## Terraform flow
+
+```mermaid
+flowchart LR
+  PR[pull request] --> C[fmt · validate · tflint · Checkov] --> P[plan + Infracost] --> PC[plan and cost as PR comment]
+  M[push to main] --> C2[checks + plan] --> G{{environment approval}} --> A[re-plan, diff against reviewed plan, apply]
+  S[weekly schedule] --> D[plan] -->|changes| X[fail: drift]
+```
+
+`apply` never applies a plan nobody saw: it re-plans and stops if the result differs from the reviewed one.
+The binary plan (which embeds state and secrets) is never uploaded; only the masked text plan is.
+
+## From push to running container
+
+![CI/CD flow](docs/pipelines.svg)
+
+The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH key or VPN key in CI.
 
 | Repo | Calls |
 |---|---|
@@ -62,23 +79,22 @@ Who calls what today:
 | [yt-jam](https://github.com/alva-p/yt-jam) | node-ci, security, docker-ci, dependabot-auto-merge |
 | [findings-crm](https://github.com/alva-p/findings-crm) | node-ci, security, docker-ci, dependabot-auto-merge |
 
-## From push to running container
-
-![CI/CD flow](docs/pipelines.svg)
-
-The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH key or VPN key in CI.
-
 ## Rules these workflows follow
 
-- **`permissions: {}` at the top, and each job asks only for what it uses.** Only `docker-ci` can write packages, only `security` can write code-scanning results.
-- **Actions pinned to a full commit SHA** with the version as a comment; Dependabot bumps both together. Tools run as pinned container images (`trivy`, `gitleaks`, `hadolint`, `actionlint`) or pinned pip versions.
-- **No secrets.** Pushing to GHCR uses the job's own `GITHUB_TOKEN`; checkouts don't keep credentials (`persist-credentials: false`).
-- **Inputs never go straight into a shell line.** They are passed through `env:`, so a crafted input can't inject commands.
-- **What is pushed is what was scanned.** The image is built once and tagged; nothing is rebuilt after Trivy.
-- **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every reusable workflow against [`fixture/`](fixture), a tiny Python app, Node package and shell script.
+- **`permissions: {}` at the top, and each job asks only for what it uses.** Only `docker-ci` can write packages; only the scanners can write code-scanning results.
+- **Actions pinned to a full commit SHA** with the version as a comment; Dependabot bumps both together. Tools run as pinned container images (`trivy`, `checkov`, `gitleaks`, `hadolint`, `kubeconform`, `helm`, `actionlint`) or pinned package versions.
+- **No long-lived secrets.** GHCR uses the job's own `GITHUB_TOKEN`; AWS uses short-lived OIDC credentials. Checkouts don't keep credentials (`persist-credentials: false`).
+- **Inputs never go straight into a shell line.** They pass through `env:`, so a crafted input can't inject commands.
+- **What ships is what was checked.** The image is built once and pushed after Trivy; Terraform applies only the plan that was reviewed.
+- **Findings land where you look.** Checkov, Slither and CodeQL upload SARIF, so issues show up inline on the PR.
+- **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every workflow against [`fixture/`](fixture): a Python app, a Node package, a shell script, a Terraform root, a Foundry project and hardened Kubernetes manifests plus a Helm chart.
 
 The diagram is generated: edit [`docs/render.py`](docs/render.py) and run `python3 docs/render.py`.
 
 ## Versioning
 
-Callers pin `@v1`. A change that could break a caller gets a new major tag; fixes move `v1`.
+Callers pin `@v1`. New workflows and fixes move `v1`; a change that could break a caller gets a new major tag.
+
+## License
+
+[MIT](LICENSE)

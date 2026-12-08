@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
 
       - name: hadolint
-        run: docker run --rm -i hadolint/hadolint:v2.15.1 hadolint --failure-threshold warning - < "$CONTEXT/$DOCKERFILE"
+        run: docker run --rm -i hadolint/hadolint:v2.16.1 hadolint --failure-threshold warning - < "$CONTEXT/$DOCKERFILE"
 
       - name: Build
         env:

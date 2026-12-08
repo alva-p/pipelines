@@ -1,0 +1,25 @@
+# .github/workflows/ci.yml of a Solidity project built with Foundry.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  contracts:
+    uses: alva-p/pipelines/.github/workflows/foundry.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      fuzz-runs: 5000
+      gas-tolerance: 1 # fail if any test gets more than 1% pricier than .gas-snapshot
+      slither-fail-on: medium
+
+  secrets:
+    uses: alva-p/pipelines/.github/workflows/security.yml@v1
+    permissions:
+      contents: read
+      security-events: write

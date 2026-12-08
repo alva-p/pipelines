@@ -1,0 +1,38 @@
+# .github/workflows/ci.yml of a Node app, plus Dependabot patch bumps that merge themselves.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    uses: alva-p/pipelines/.github/workflows/node-ci.yml@v1
+    permissions:
+      contents: read
+    with:
+      node-version: "24"
+
+  security:
+    uses: alva-p/pipelines/.github/workflows/security.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      codeql-languages: actions,javascript-typescript
+
+  image:
+    needs: [test]
+    uses: alva-p/pipelines/.github/workflows/docker-ci.yml@v1
+    permissions:
+      contents: read
+      packages: write
+
+  dependabot:
+    if: github.event_name == 'pull_request'
+    uses: alva-p/pipelines/.github/workflows/dependabot-auto-merge.yml@v1
+    permissions:
+      contents: write
+      pull-requests: write

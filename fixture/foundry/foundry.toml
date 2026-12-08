@@ -1,0 +1,10 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = []
+solc = "0.8.30"
+evm_version = "prague"
+
+[fuzz]
+seed = "0x1" # fixed seed: fuzz gas numbers are reproducible, so .gas-snapshot can be checked in CI
