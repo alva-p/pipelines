@@ -1,5 +1,5 @@
 name: terraform
-# check: fmt, validate, tflint and Checkov (findings go to code scanning).
+# check: fmt, validate, terraform test, tflint and Checkov (findings go to code scanning).
 # plan:  always runs; the plan is posted to the PR and the run summary. On a schedule a non-empty plan fails: that is drift.
 # apply: opt-in, default branch only, behind a GitHub environment (add required reviewers there for a manual gate).
 #        It re-plans and refuses to apply if the result differs from the plan that was reviewed.
@@ -22,6 +22,10 @@ on:
       aws-region:
         type: string
         default: us-east-1
+      plan:
+        description: Run the plan (needs credentials and a backend CI can reach). false keeps only the checks and tests
+        type: boolean
+        default: true
       apply:
         description: Apply on pushes to the default branch
         type: boolean
@@ -71,6 +75,14 @@ jobs:
         run: terraform -chdir="$WD" fmt -check -recursive -diff
       - name: validate
         run: terraform -chdir="$WD" init -backend=false && terraform -chdir="$WD" validate
+      # Module tests (*.tftest.hcl), with mock providers when they need no cloud access.
+      - name: test
+        run: |
+          if compgen -G "$WD/tests/*.tftest.hcl" >/dev/null || compgen -G "$WD/*.tftest.hcl" >/dev/null; then
+            terraform -chdir="$WD" test
+          else
+            echo "no *.tftest.hcl in $WD, skipped"
+          fi
       - name: tflint
         env:
           GITHUB_TOKEN: ${{ github.token }} # avoids rate limits when tflint downloads plugins
@@ -94,6 +106,7 @@ jobs:
 
   plan:
     needs: check
+    if: inputs.plan
     runs-on: ubuntu-latest
     permissions:
       contents: read

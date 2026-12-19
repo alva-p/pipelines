@@ -16,7 +16,7 @@ They are generic on purpose: anyone can call them from their own repo, or copy t
 | Python | [`python-ci.yml`](.github/workflows/python-ci.yml) | ruff (the project's own rules) and pytest when there are tests |
 | Node | [`node-ci.yml`](.github/workflows/node-ci.yml) | `npm ci` + build + test (lockfile required); `node --check` when there is no `package.json` |
 | Docker | [`docker-ci.yml`](.github/workflows/docker-ci.yml) | hadolint, build **once**, Trivy scan of that exact image, push the same bytes to GHCR as `:sha-<short>` and `:main` |
-| Terraform | [`terraform.yml`](.github/workflows/terraform.yml) | fmt, validate, tflint, Checkov → plan and monthly cost change (Infracost) posted on the PR → gated apply of the reviewed plan → scheduled drift detection. AWS through OIDC, no keys |
+| Terraform | [`terraform.yml`](.github/workflows/terraform.yml) | fmt, validate, `terraform test`, tflint, Checkov → plan and monthly cost change (Infracost) posted on the PR → gated apply of the reviewed plan → scheduled drift detection. AWS through OIDC, no keys |
 | Kubernetes | [`k8s.yml`](.github/workflows/k8s.yml) | `helm lint --strict`, charts rendered, kubeconform schema check (CRDs included), Checkov on manifests and charts |
 | Solidity | [`foundry.yml`](.github/workflows/foundry.yml) | `forge fmt`, build with contract sizes, fuzz tests, coverage, gas regression check against `.gas-snapshot`, Slither with findings in code scanning |
 | Shell | [`bash-ci.yml`](.github/workflows/bash-ci.yml) | shellcheck; every compose file parsed with its `.env.example` (proves the example lists every required variable) |
@@ -71,7 +71,8 @@ The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH k
 
 | Repo | Calls |
 |---|---|
-| [homelab](https://github.com/alva-p/homelab) | bash-ci, security |
+| [homelab](https://github.com/alva-p/homelab) | bash-ci, security, dependabot-auto-merge |
+| [infra](https://github.com/alva-p/infra) | terraform (checks and tests; state stays on the home server) |
 | [deals-watch](https://github.com/alva-p/deals-watch) | python-ci, security, docker-ci, dependabot-auto-merge |
 | [yt-jam](https://github.com/alva-p/yt-jam) | node-ci, security, docker-ci, dependabot-auto-merge |
 | [findings-crm](https://github.com/alva-p/findings-crm) | node-ci, security, docker-ci, dependabot-auto-merge |
@@ -84,7 +85,7 @@ The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH k
 - **Inputs never go straight into a shell line.** They pass through `env:`, so a crafted input can't inject commands.
 - **What ships is what was checked.** The image is built once and pushed after Trivy; Terraform applies only the plan that was reviewed.
 - **Findings land where you look.** Checkov, Slither and CodeQL upload SARIF, so issues show up inline on the PR.
-- **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every workflow against [`fixture/`](fixture): a Python app, a Node package, a shell script, a Terraform root, a Foundry project and hardened Kubernetes manifests plus a Helm chart.
+- **Tested before callers use it.** [`ci.yml`](.github/workflows/ci.yml) runs actionlint and calls every workflow against [`fixture/`](fixture): a Python app, a Node package, a shell script, a Terraform root with its tests, a Foundry project and hardened Kubernetes manifests plus a Helm chart.
 
 Both diagrams are generated: edit [`docs/render.py`](docs/render.py) and run `python3 docs/render.py`.
 
