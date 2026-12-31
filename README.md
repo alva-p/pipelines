@@ -91,7 +91,7 @@ Both diagrams are generated: edit [`docs/render.py`](docs/render.py) and run `py
 
 ## Versioning
 
-Callers pin `@v1`. New workflows and fixes move `v1`; a change that could break a caller gets a new major tag.
+Callers pin `@v1`. Every change ships as a [release](https://github.com/alva-p/pipelines/releases) (`v1.x.y`, with notes) and `v1` moves to it; a change that could break a caller gets a new major tag. Pin `@v1.x.y` or its SHA to take changes only when you choose.
 
 ## License
 
