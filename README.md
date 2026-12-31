@@ -73,9 +73,9 @@ The homelab pulls; GitHub never reaches into it. No self-hosted runner, no SSH k
 |---|---|
 | [homelab](https://github.com/alva-p/homelab) | bash-ci, security, dependabot-auto-merge |
 | [infra](https://github.com/alva-p/infra) | terraform (checks and tests; state stays on the home server) |
-| [deals-watch](https://github.com/alva-p/deals-watch) | python-ci, security, docker-ci, dependabot-auto-merge |
+| deals-watch (private) | python-ci, security, docker-ci, dependabot-auto-merge |
 | [yt-jam](https://github.com/alva-p/yt-jam) | node-ci, security, docker-ci, dependabot-auto-merge |
-| [findings-crm](https://github.com/alva-p/findings-crm) | node-ci, security, docker-ci, dependabot-auto-merge |
+| findings-crm (private) | node-ci, security, docker-ci, dependabot-auto-merge |
 
 ## Rules these workflows follow
 
