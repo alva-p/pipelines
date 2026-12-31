@@ -24,7 +24,7 @@ jobs:
       codeql-languages: actions,javascript-typescript
 
   image:
-    needs: [test]
+    needs: [test, security]  # gitleaks and CodeQL must pass before an image is published
     uses: alva-p/pipelines/.github/workflows/docker-ci.yml@v1
     permissions:
       contents: read
